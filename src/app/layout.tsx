@@ -17,13 +17,44 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const rawSiteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL || "https://achucomputers.vercel.app";
+const siteUrl = rawSiteUrl.startsWith("http")
+  ? rawSiteUrl
+  : `https://${rawSiteUrl}`;
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
     default: "Achu & Sons Computer Complex | Laptops, Desktops & Hardware JHB",
     template: "%s | Achu & Sons Computer Complex",
   },
   description:
     "Affordable new and Grade-A refurbished laptops, desktops, monitors, POS systems, printers, and components in Marshalltown & Panorama Flea Market, Johannesburg.",
+  openGraph: {
+    type: "website",
+    locale: "en_ZA",
+    url: "/",
+    siteName: "Achu & Sons Computer Complex",
+    title: "Achu & Sons Computer Complex | Laptops, Desktops & Hardware JHB",
+    description:
+      "Shop tested new & Grade-A refurbished laptops, desktops, monitors, POS printers, and PC parts in Johannesburg.",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Achu & Sons Computer Complex",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Achu & Sons Computer Complex | Laptops, Desktops & Hardware JHB",
+    description:
+      "Affordable new and Grade-A refurbished laptops, desktops, monitors, POS systems, and components in Johannesburg.",
+    images: ["/og-image.png"],
+  },
 };
 
 export default function RootLayout({

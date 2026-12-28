@@ -1,4 +1,7 @@
 import rawProductsData from "@/data/raw-products.json";
+import imageMapData from "@/data/image-map.json";
+
+const LOCAL_IMAGE_MAP = imageMapData as Record<string, string>;
 
 export type CategorySlug =
   | "laptops"
@@ -425,7 +428,11 @@ function normalizeProduct(raw: RawWooProduct): Product {
   const onSale = Boolean(raw.on_sale) || regularPrice > price;
 
   const images = (raw.images ?? [])
-    .map((img) => img.src?.trim())
+    .map((img) => {
+      const remoteSrc = img.src?.trim();
+      if (!remoteSrc) return null;
+      return LOCAL_IMAGE_MAP[remoteSrc] ?? remoteSrc;
+    })
     .filter((src): src is string => Boolean(src));
   const primaryImage = images[0] ?? "/logo.png";
 

@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -17,6 +17,11 @@ import {
 import { CATEGORIES } from "@/lib/catalog";
 import { useCart } from "@/context/CartContext";
 
+interface HeaderUser {
+  fullName: string;
+  email: string;
+}
+
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
@@ -26,6 +31,37 @@ export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileCatsOpen, setMobileCatsOpen] = useState(false);
   const [desktopCatsOpen, setDesktopCatsOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<HeaderUser | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchAuthUser() {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        const data = await res.json();
+        if (active) {
+          setAuthUser(data.user ?? null);
+        }
+      } catch {
+        // Ignore network errors
+      }
+    }
+
+    fetchAuthUser();
+
+    const handleAuthChange = () => {
+      fetchAuthUser();
+    };
+    window.addEventListener("achu-auth-changed", handleAuthChange);
+
+    return () => {
+      active = false;
+      window.removeEventListener("achu-auth-changed", handleAuthChange);
+    };
+  }, [pathname]);
+
+  const firstName = authUser?.fullName?.trim().split(/\s+/)[0] || "";
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -192,11 +228,26 @@ export function Header() {
 
             <Link
               href="/account"
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors"
-              aria-label="Customer account"
+              title={authUser ? `Signed in as ${authUser.email}` : "Sign in or create account"}
+              className={`inline-flex items-center gap-2 px-2.5 py-2 rounded-lg transition-colors ${
+                authUser
+                  ? "bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100"
+                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+              aria-label={authUser ? `Account signed in as ${authUser.fullName}` : "Customer account"}
             >
-              <User className="w-5 h-5" />
-              <span className="hidden xl:inline text-sm font-medium">Account</span>
+              <span className="relative inline-flex">
+                <User className="w-5 h-5" />
+                {authUser && (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
+              <span className="hidden xl:inline text-sm font-medium">
+                {authUser ? firstName : "Account"}
+              </span>
             </Link>
 
             <button
@@ -250,7 +301,15 @@ export function Header() {
                   alt="Achu & Sons"
                   className="h-9 w-9 object-contain"
                 />
-                <span className="font-bold text-sm">Achu &amp; Sons Menu</span>
+                <div>
+                  <span className="font-bold text-sm block">Achu &amp; Sons Menu</span>
+                  {authUser && (
+                    <span className="text-[11px] text-emerald-400 inline-flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                      Signed in as {firstName}
+                    </span>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
@@ -324,9 +383,12 @@ export function Header() {
               <Link
                 href="/account"
                 onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2.5 rounded-lg text-base font-medium text-slate-800 hover:bg-amber-50"
+                className="flex items-center justify-between px-3 py-2.5 rounded-lg text-base font-medium text-slate-800 hover:bg-amber-50"
               >
-                My Account / Orders
+                <span>{authUser ? `My Account (${firstName})` : "My Account / Sign In"}</span>
+                {authUser && (
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                )}
               </Link>
               <Link
                 href="/cart"

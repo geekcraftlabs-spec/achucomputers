@@ -99,6 +99,7 @@ export interface OrderRecord {
   createdAt: string;
   status: "Paid (Yoco Test Demo)";
   paymentMethod: "Yoco Card" | "Yoco Apple Pay" | "Yoco Google Pay";
+  isGuestOrder?: boolean;
   customer: CustomerProfile;
   shipping: ShippingOption;
   orderNote: string;

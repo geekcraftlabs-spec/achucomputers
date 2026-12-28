@@ -1,5 +1,4 @@
 /* eslint-disable @next/next/no-img-element */
-/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 import React, { Suspense, useEffect, useState } from "react";
@@ -44,6 +43,7 @@ function CheckoutContent() {
       : "tcg-lpf"
   );
 
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -54,7 +54,7 @@ function CheckoutContent() {
   const [postalCode, setPostalCode] = useState("");
 
   const [savedProfile, setSavedProfile] = useState<CustomerProfile | null>(null);
-  const [saveAccountChecked, setSaveAccountChecked] = useState(false);
+  const [saveGuestDetails, setSaveGuestDetails] = useState(false);
   const [addNoteChecked, setAddNoteChecked] = useState(false);
   const [orderNote, setOrderNote] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(true);
@@ -67,10 +67,52 @@ function CheckoutContent() {
   const [isProcessing, setIsProcessing] = useState(false);
 
   useEffect(() => {
-    const profile = getStoredProfile();
-    if (profile) {
-      setSavedProfile(profile);
+    let active = true;
+
+    async function loadProfile() {
+      try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        const data = await res.json();
+        if (active && data.user) {
+          setIsAuthenticated(true);
+          const u: CustomerProfile = {
+            fullName: data.user.fullName || "",
+            email: data.user.email || "",
+            phone: data.user.phone || "",
+            streetAddress: data.user.streetAddress || "",
+            suburb: data.user.suburb || "",
+            city: data.user.city || "Johannesburg",
+            province: data.user.province || "Gauteng",
+            postalCode: data.user.postalCode || "",
+          };
+          setSavedProfile(u);
+          setFullName(u.fullName);
+          setEmail(u.email);
+          setPhone(u.phone);
+          setStreetAddress(u.streetAddress);
+          setSuburb(u.suburb);
+          setCity(u.city);
+          setProvince(u.province);
+          setPostalCode(u.postalCode);
+          return;
+        }
+      } catch {
+        // Fallback below
+      }
+
+      if (active) {
+        setIsAuthenticated(false);
+        const guestLocal = getStoredProfile();
+        if (guestLocal) {
+          setSavedProfile(guestLocal);
+        }
+      }
     }
+
+    loadProfile();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const applySavedProfile = () => {
@@ -113,7 +155,7 @@ function CheckoutContent() {
     setYocoOpen(true);
   };
 
-  const handleCompleteTestPayment = () => {
+  const handleCompleteTestPayment = async () => {
     setIsProcessing(true);
 
     const customer: CustomerProfile = {
@@ -129,7 +171,7 @@ function CheckoutContent() {
       postalCode: postalCode.trim(),
     };
 
-    if (saveAccountChecked) {
+    if (!isAuthenticated && saveGuestDetails) {
       saveStoredProfile(customer);
     }
 
@@ -139,6 +181,7 @@ function CheckoutContent() {
       createdAt: new Date().toISOString(),
       status: "Paid (Yoco Test Demo)",
       paymentMethod: yocoMethod,
+      isGuestOrder: !isAuthenticated,
       customer,
       shipping: shippingOption,
       orderNote: addNoteChecked ? orderNote.trim() : "",
@@ -150,11 +193,19 @@ function CheckoutContent() {
     };
 
     saveStoredOrder(record);
-    clearCart();
 
-    setTimeout(() => {
-      router.push(`/order/confirmation?id=${encodeURIComponent(orderNumber)}`);
-    }, 500);
+    try {
+      await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(record),
+      });
+    } catch {
+      // Local storage receipt still works
+    }
+
+    clearCart();
+    router.push(`/order/confirmation?id=${encodeURIComponent(orderNumber)}`);
   };
 
   if (!isHydrated) {
@@ -167,7 +218,6 @@ function CheckoutContent() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Consistent Achu & Sons Checkout Banner */}
       <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <nav className="text-xs text-slate-400 flex items-center gap-2 mb-2">
@@ -183,7 +233,9 @@ function CheckoutContent() {
           </nav>
           <h1 className="text-2xl sm:text-3xl font-extrabold">Secure Checkout</h1>
           <p className="text-xs sm:text-sm text-slate-300 mt-1">
-            Guest checkout enabled · Free branch pickup or Courier Guy SA delivery
+            {isAuthenticated
+              ? `Signed in as ${email} · Express checkout ready`
+              : "Guest checkout enabled · Free branch pickup or Courier Guy SA delivery"}
           </p>
         </div>
         <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-emerald-400 font-semibold self-start sm:self-auto">
@@ -210,14 +262,13 @@ function CheckoutContent() {
           onSubmit={handleOpenYoco}
           className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
         >
-          {/* Left Column: Customer + Shipping + Payment */}
           <div className="lg:col-span-7 space-y-6">
             {savedProfile && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 text-sm text-slate-800">
                   <UserCheck className="w-5 h-5 text-amber-700 shrink-0" />
                   <span>
-                    Saved profile found for{" "}
+                    {isAuthenticated ? "Account details loaded for" : "Saved guest details for"}{" "}
                     <strong>{savedProfile.fullName}</strong> ({savedProfile.email})
                   </span>
                 </div>
@@ -231,13 +282,14 @@ function CheckoutContent() {
               </div>
             )}
 
-            {/* 1. Contact Info */}
             <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-xs">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-extrabold text-slate-900">
                   1. Contact Information
                 </h2>
-                <span className="text-xs text-slate-500">Guest checkout</span>
+                <span className="text-xs text-slate-500">
+                  {isAuthenticated ? "Account Checkout" : "Guest Checkout"}
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -284,18 +336,19 @@ function CheckoutContent() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={saveAccountChecked}
-                  onChange={(e) => setSaveAccountChecked(e.target.checked)}
-                  className="w-4 h-4 accent-amber-500 rounded"
-                />
-                <span>Save my details for faster repeat orders (optional)</span>
-              </label>
+              {!isAuthenticated && (
+                <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={saveGuestDetails}
+                    onChange={(e) => setSaveGuestDetails(e.target.checked)}
+                    className="w-4 h-4 accent-amber-500 rounded"
+                  />
+                  <span>Remember my guest details on this browser</span>
+                </label>
+              )}
             </section>
 
-            {/* 2. Delivery or Collection */}
             <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-xs">
               <h2 className="text-lg font-extrabold text-slate-900">
                 2. Delivery or Store Collection
@@ -425,7 +478,6 @@ function CheckoutContent() {
               )}
             </section>
 
-            {/* 3. Order Note & Terms */}
             <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-xs">
               <h2 className="text-lg font-extrabold text-slate-900">
                 3. Order Notes &amp; Payment
@@ -500,7 +552,6 @@ function CheckoutContent() {
             </section>
           </div>
 
-          {/* Right Column: Order Summary */}
           <aside className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 space-y-5 lg:sticky lg:top-28 shadow-xs">
             <h2 className="text-lg font-extrabold text-slate-900">
               Order Summary ({items.reduce((s, i) => s + i.quantity, 0)} items)
@@ -563,7 +614,6 @@ function CheckoutContent() {
         </form>
       )}
 
-      {/* Simulated Hosted Yoco Payment Modal */}
       {yocoOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
@@ -596,7 +646,6 @@ function CheckoutContent() {
                 </span>
               </div>
 
-              {/* Payment Method Tabs */}
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
@@ -679,7 +728,7 @@ function CheckoutContent() {
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
                   {isProcessing
-                    ? "Authorizing Test Payment..."
+                    ? "Saving Order..."
                     : `Complete Test Payment (${formatZAR(total)})`}
                 </span>
               </button>
